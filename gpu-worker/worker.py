@@ -117,8 +117,9 @@ async def run_worker(
         if track.kind != rtc.TrackKind.KIND_VIDEO:
             return
         video_stream = rtc.VideoStream(track)
+        latest_holder: dict[str, np.ndarray | None] = {"bgr": None}
 
-        async def pump_frames() -> None:
+        async def grab_latest() -> None:
             nonlocal last_frame_ts
             async for event in video_stream:
                 last_frame_ts = time.monotonic()
@@ -126,10 +127,18 @@ async def run_worker(
                 rgb = np.frombuffer(frame.data, dtype=np.uint8).reshape(
                     (frame.height, frame.width, 3)
                 )
-                bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+                # Always overwrite with newest frame so no lag backlog ever builds up
+                latest_holder["bgr"] = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+        async def pump_frames() -> None:
+            while room.connection_state == rtc.ConnectionState.CONN_CONNECTED:
+                bgr = latest_holder["bgr"]
+                if bgr is None:
+                    await asyncio.sleep(0.01)
+                    continue
+                latest_holder["bgr"] = None
                 swapped_bgr = orchestrator.process_frame(bgr, current_preset)
                 swapped_rgb = cv2.cvtColor(swapped_bgr, cv2.COLOR_BGR2RGB)
-
                 out_frame = rtc.VideoFrame(
                     swapped_rgb.shape[1],
                     swapped_rgb.shape[0],
@@ -137,7 +146,9 @@ async def run_worker(
                     swapped_rgb.tobytes(),
                 )
                 out_source.capture_frame(out_frame)
+                await asyncio.sleep(0)
 
+        asyncio.create_task(grab_latest())
         asyncio.create_task(pump_frames())
 
     await room.connect(livekit_url, token)
