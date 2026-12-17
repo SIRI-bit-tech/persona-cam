@@ -1,0 +1,14 @@
+livekit>=0.18.0
+livekit-api>=0.8.0
+numpy>=1.26.0
+opencv-python-headless>=4.10.0
+pillow>=10.4.0
+onnxruntime-gpu>=1.19.0
+insightface>=0.7.3
+torch>=2.4.0
+diffusers>=0.31.0
+transformers>=4.45.0
+accelerate>=0.34.0
+fastapi>=0.115.0
+pydantic>=2.9.0
+modal>=0.65.0

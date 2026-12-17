@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL_POOLED")
+  directUrl = env("DATABASE_URL")
+}
+
+enum PlanTier {
+  FREE
+  CREATOR
+  PRO
+}
+
+enum PaymentProvider {
+  FLUTTERWAVE
+  CRYPTO
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  EXPIRED
+}
+
+enum StreamMode {
+  FACE_SWAP
+  STYLE
+  TRY_ON
+}
+
+enum SessionStatus {
+  ACTIVE
+  ENDED
+  TIMED_OUT
+  INSUFFICIENT_BALANCE
+}
+
+model UserProfile {
+  id            String               @id @default(cuid())
+  authUserId    String               @unique
+  email         String               @unique
+  name          String?
+  plan          PlanTier             @default(FREE)
+  minuteBalance Int                  @default(5) // 5 free trial GPU minutes
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  subscriptions Subscription[]
+  transactions  PaymentTransaction[]
+  ledgerEntries MinuteLedger[]
+  sessions      StreamSession[]
+}
+
+model Subscription {
+  id               String          @id @default(cuid())
+  userId           String
+  user             UserProfile     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan             PlanTier
+  status           String          @default("active")
+  provider         PaymentProvider
+  externalId       String?         @unique
+  currentPeriodEnd DateTime
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([userId])
+}
+
+model PaymentTransaction {
+  id             String          @id @default(cuid())
+  userId         String
+  user           UserProfile     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       PaymentProvider
+  externalRef    String          @unique
+  providerTxId   String?
+  packageCode    String          // e.g. "creator_monthly", "pro_monthly", "pack_60", "pack_300"
+  amount         Float
+  currency       String          // USD, NGN, USDT, BTC, etc.
+  minutesGranted Int
+  status         PaymentStatus   @default(PENDING)
+  metadata       Json?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model MinuteLedger {
+  id           String      @id @default(cuid())
+  userId       String
+  user         UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deltaMinutes Int
+  reason       String      // SIGNUP_BONUS | PURCHASE | SESSION_USAGE | REFUND
+  referenceId  String?
+  createdAt    DateTime    @default(now())
+
+  @@index([userId])
+}
+
+model StreamSession {
+  id            String        @id @default(cuid())
+  userId        String
+  user          UserProfile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roomName      String        @unique
+  mode          StreamMode    @default(FACE_SWAP)
+  presetId      String
+  cameraLabel   String?
+  isDroidCam    Boolean       @default(false)
+  status        SessionStatus @default(ACTIVE)
+  billedMinutes Int           @default(0)
+  startedAt     DateTime      @default(now())
+  lastHeartbeat DateTime      @default(now())
+  endedAt       DateTime?
+
+  @@index([userId])
+  @@index([status])
+}
